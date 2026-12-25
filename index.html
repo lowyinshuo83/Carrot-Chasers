@@ -324,9 +324,9 @@
             border: 2px solid rgba(255, 255, 255, 0.9);
             border-radius: 18px;
             padding: 14px 22px;
-            min-width: 84px;
+            min-width: 72px;
             min-height: 54px;
-            font-size: 1.05rem;
+            font-size: 1.35rem;
             font-weight: 700;
             color: #3d2c5e;
             background: rgba(255, 255, 255, 0.9);
@@ -334,6 +334,13 @@
             user-select: none;
             -webkit-user-select: none;
             touch-action: none;
+        }
+        #touchJump {
+            min-width: 120px;
+            min-height: 76px;
+            padding: 18px 28px;
+            font-size: 1.2rem;
+            border-radius: 22px;
         }
         .touch-btn:active {
             transform: scale(0.95);
@@ -409,10 +416,17 @@
             }
             .touch-btn {
                 padding: 10px 16px;
-                min-width: 72px;
-                min-height: 44px;
-                font-size: 0.9rem;
+                min-width: 64px;
+                min-height: 46px;
+                font-size: 1.25rem;
                 background: rgba(255, 255, 255, 0.78);
+            }
+            #touchJump {
+                min-width: 108px;
+                min-height: 68px;
+                padding: 14px 22px;
+                font-size: 1.05rem;
+                border-radius: 20px;
             }
             .overlay {
                 padding: 8px 12px 12px;
@@ -485,10 +499,10 @@
         Move: <strong>A/D</strong> or <strong>←/→</strong> &nbsp;|&nbsp; Jump / Triple Jump: <strong>Space</strong> or <strong>W/↑</strong> &nbsp;|&nbsp; Pause: <strong>P / Esc</strong> &nbsp;|&nbsp; Carrots: <strong>+5</strong> &nbsp;|&nbsp; Magic Stars: <strong>+10</strong> &nbsp;|&nbsp; Strawberries: <strong>+1</strong> &nbsp;|&nbsp; Lava: <strong>-5</strong> &nbsp;|&nbsp; Umbrella: <strong>5s Shield</strong>
     </div>
     <div class="touch-controls" aria-label="Touch controls">
-        <button id="touchJump" class="touch-btn" type="button">▲ Jump</button>
+        <button id="touchJump" class="touch-btn" type="button" aria-label="Jump">▲ Jump</button>
         <div class="touch-group">
-            <button id="touchLeft" class="touch-btn" type="button">◀ Left</button>
-            <button id="touchRight" class="touch-btn" type="button">Right ▶</button>
+            <button id="touchLeft" class="touch-btn" type="button" aria-label="Move left">◀</button>
+            <button id="touchRight" class="touch-btn" type="button" aria-label="Move right">▶</button>
         </div>
     </div>
 
@@ -2542,6 +2556,8 @@
                 this.cameraX = 0;
                 this.elapsedTime = 0;
                 this.stageStartTime = 0;
+                this.stageFreezeTimer = 0;
+                this.pendingStageAdvance = null;
                 this.rainTimer = randRange(STRAWBERRY_RAIN_MIN, STRAWBERRY_RAIN_MAX);
                 this.starTimer = randRange(MAGIC_STAR_MIN, MAGIC_STAR_MAX);
                 this.sharkTimer = 3.0;
@@ -2717,6 +2733,17 @@
             }
             update(dt) {
                 if (!this.started || this.paused) return;
+
+                if (this.stageFreezeTimer > 0) {
+                    this.stageFreezeTimer = Math.max(0, this.stageFreezeTimer - dt);
+                    if (this.stageFreezeTimer === 0 && this.pendingStageAdvance) {
+                        const next = this.pendingStageAdvance;
+                        this.pendingStageAdvance = null;
+                        this.completeStageAdvance(next.completedStage, next.nextStage, next.goalX, next.resetTimerFn);
+                    }
+                    return;
+                }
+
                 this.elapsedTime += dt;
 
                 if (this.shakeTimer > 0) {
@@ -2739,25 +2766,9 @@
 
                 this.player.update(dt, this.input, this.platforms);
 
-                const advanceStage = (completedStage, nextStage, goalX, resetTimerFn) => {
-                    const stageSec = Math.floor(this.elapsedTime - this.stageStartTime);
-                    const stageBonus = stageSec < 100 ? (100 - stageSec) : 0;
-                    if (stageBonus > 0) {
-                        this.score += stageBonus;
-                        this.floatingTexts.push({
-                            text: `+${stageBonus} ⏱ Speed Bonus!`,
-                            x: goalX,
-                            y: 340,
-                            color: '#7b2cbf',
-                            life: 1.5
-                        });
-                    }
+                this.completeStageAdvance = (completedStage, nextStage, goalX, resetTimerFn) => {
                     this.stageStartTime = this.elapsedTime;
                     this.currentStage = nextStage;
-                    this.stageBannerText = stageBonus > 0
-                        ? `Stage ${completedStage} Completed! (+${stageBonus} speed pts)`
-                        : `Stage ${completedStage} Completed!`;
-                    this.stageBannerTimer = 1.9;
                     this.strawberries = [];
                     this.sharks = [];
                     this.eagles = [];
@@ -2771,7 +2782,6 @@
                     this.player.jumpsRemaining = MAX_JUMPS;
                     this.cameraX = Math.max(0, Math.min(COURSE_WIDTH - WORLD_WIDTH, this.player.x - WORLD_WIDTH * 0.35));
                     this.audio.startBgm(nextStage);
-                    this.audio.umbrella();
                     this.spawnParticles(this.player.x + this.player.width / 2, this.player.y + this.player.height / 2, '#ffd6e7', 16);
                 };
 
@@ -2782,18 +2792,34 @@
                     if (pole.stage === this.currentStage && !pole.triggered) {
                         if (px >= pole.x) {
                             pole.triggered = true;
-                            pole.transitionTimer = 0.85;
+                            pole.flagProgress = 1;
+                            const stageSec = Math.floor(this.elapsedTime - this.stageStartTime);
+                            const stageBonus = stageSec < 100 ? (100 - stageSec) : 0;
+                            if (stageBonus > 0) {
+                                this.score += stageBonus;
+                                this.floatingTexts.push({
+                                    text: `+${stageBonus} ⏱ Speed Bonus!`,
+                                    x: pole.x,
+                                    y: 340,
+                                    color: '#7b2cbf',
+                                    life: 1.5
+                                });
+                            }
+                            this.stageBannerText = stageBonus > 0
+                                ? `Stage ${pole.stage} Completed! (+${stageBonus} speed pts)`
+                                : `Stage ${pole.stage} Completed!`;
+                            this.stageBannerTimer = 1.9;
+                            this.stageFreezeTimer = 1.0;
+                            this.pendingStageAdvance = {
+                                completedStage: pole.stage,
+                                nextStage: pole.nextStage,
+                                goalX: pole.x,
+                                resetTimerFn: pole.resetTimerFn
+                            };
                             this.player.happyTimer = 1.0;
                             this.audio.umbrella();
                             this.spawnParticles(pole.x, pole.baseY - 30, '#ffd6e7', 14);
-                        }
-                    }
-                    if (pole.triggered && pole.stage === this.currentStage) {
-                        pole.flagProgress = Math.min(1, pole.flagProgress + dt * 1.9);
-                        pole.transitionTimer -= dt;
-                        if (pole.transitionTimer <= 0 && pole.flagProgress >= 1) {
-                            advanceStage(pole.stage, pole.nextStage, pole.x, pole.resetTimerFn);
-                            break;
+                            return;
                         }
                     }
                 }
