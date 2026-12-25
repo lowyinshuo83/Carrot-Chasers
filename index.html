@@ -150,18 +150,36 @@
             transition: transform 0.12s ease;
         }
         .exit-icon-btn:hover { transform: translateY(-1px) scale(1.03); }
+        .fullscreen-btn {
+            position: absolute;
+            top: 14px;
+            right: 240px;
+            z-index: 15;
+            border: 1.5px solid rgba(200, 182, 255, 0.85);
+            border-radius: 999px;
+            padding: 8px 12px;
+            font-size: 1.25rem;
+            line-height: 1;
+            font-weight: 700;
+            color: #3d2c5e;
+            background: rgba(255, 255, 255, 0.9);
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(80, 50, 120, 0.12);
+            transition: transform 0.12s ease;
+        }
+        .fullscreen-btn:hover { transform: translateY(-1px) scale(1.03); }
         .hidden-hud { display: none !important; }
         .name-input {
-            width: min(320px, 85%);
-            padding: 12px 18px;
-            border-radius: 999px;
-            border: 2px solid rgba(255, 255, 255, 0.85);
-            background: rgba(255, 255, 255, 0.94);
-            color: #3d2c5e;
-            font-size: 1rem;
-            font-weight: 600;
-            text-align: center;
-            outline: none;
+            .mute-btn, .pause-btn, .restart-icon-btn, .exit-icon-btn, .fullscreen-btn {
+                top: 8px;
+                padding: 6px 9px;
+                font-size: 0.95rem;
+            }
+            .mute-btn { right: 8px; }
+            .pause-btn { right: 48px; }
+            .restart-icon-btn { right: 88px; }
+            .exit-icon-btn { right: 128px; }
+            .fullscreen-btn { right: 168px; }
         }
         .rabbit-picker {
             display: flex;
@@ -423,6 +441,7 @@
 <body>
     <div class="game-shell">
         <canvas id="gameCanvas" width="960" height="540"></canvas>
+        <button id="fullscreenBtn" class="fullscreen-btn" type="button" aria-label="Toggle full screen" title="Toggle full screen">⛶</button>
         <button id="exitIconBtn" class="exit-icon-btn hidden-hud" type="button" aria-label="Exit to start page" title="Exit to start page">🚪</button>
         <button id="restartIconBtn" class="restart-icon-btn hidden-hud" type="button" aria-label="Restart game" title="Restart game">🔄</button>
         <button id="pauseBtn" class="pause-btn hidden-hud" type="button" aria-label="Pause game" title="Pause game">⏸</button>
@@ -466,11 +485,11 @@
         Move: <strong>A/D</strong> or <strong>←/→</strong> &nbsp;|&nbsp; Jump / Triple Jump: <strong>Space</strong> or <strong>W/↑</strong> &nbsp;|&nbsp; Pause: <strong>P / Esc</strong> &nbsp;|&nbsp; Carrots: <strong>+5</strong> &nbsp;|&nbsp; Magic Stars: <strong>+10</strong> &nbsp;|&nbsp; Strawberries: <strong>+1</strong> &nbsp;|&nbsp; Lava: <strong>-5</strong> &nbsp;|&nbsp; Umbrella: <strong>5s Shield</strong>
     </div>
     <div class="touch-controls" aria-label="Touch controls">
+        <button id="touchJump" class="touch-btn" type="button">▲ Jump</button>
         <div class="touch-group">
             <button id="touchLeft" class="touch-btn" type="button">◀ Left</button>
             <button id="touchRight" class="touch-btn" type="button">Right ▶</button>
         </div>
-        <button id="touchJump" class="touch-btn" type="button">▲ Jump</button>
     </div>
 
     <script>
@@ -2313,6 +2332,36 @@
                     this.audio.setMuted(nextMuted);
                     this.muteBtn.textContent = nextMuted ? '🔇' : '🔊';
                 });
+                this.fullscreenBtn = document.getElementById('fullscreenBtn');
+                if (this.fullscreenBtn) {
+                    const canFullscreen = Boolean(
+                        document.fullscreenEnabled ||
+                        document.webkitFullscreenEnabled
+                    );
+                    if (!canFullscreen) {
+                        this.fullscreenBtn.style.display = 'none';
+                    } else {
+                        const updateFullscreenIcon = () => {
+                            const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                            this.fullscreenBtn.textContent = isFull ? '🗗' : '⛶';
+                        };
+                        this.fullscreenBtn.addEventListener('click', () => {
+                            const shell = document.documentElement;
+                            const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                            try {
+                                if (!isFull) {
+                                    if (shell.requestFullscreen) shell.requestFullscreen().catch(() => {});
+                                    else if (shell.webkitRequestFullscreen) shell.webkitRequestFullscreen();
+                                } else {
+                                    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+                                    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                                }
+                            } catch (_) {}
+                        });
+                        document.addEventListener('fullscreenchange', updateFullscreenIcon);
+                        document.addEventListener('webkitfullscreenchange', updateFullscreenIcon);
+                    }
+                }
                 this.reset(false);
         }
         getStage() {
@@ -2715,9 +2764,8 @@
 
                 for (const pole of this.stagePoles) {
                     if (pole.stage === this.currentStage && !pole.triggered) {
-                        const nearPoleX = Math.abs(px - pole.x) < 34;
-                        const nearPoleY = this.player.y + this.player.height >= pole.baseY - pole.poleHeight && this.player.y <= pole.baseY + 12;
-                        if (nearPoleX && nearPoleY) {
+                        const passedPole = px >= pole.x;
+                        if (passedPole) {
                             pole.triggered = true;
                             pole.transitionTimer = 0.85;
                             this.player.happyTimer = 1.0;
