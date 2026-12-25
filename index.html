@@ -2541,6 +2541,7 @@
                 this.score = 0;
                 this.cameraX = 0;
                 this.elapsedTime = 0;
+                this.stageStartTime = 0;
                 this.rainTimer = randRange(STRAWBERRY_RAIN_MIN, STRAWBERRY_RAIN_MAX);
                 this.starTimer = randRange(MAGIC_STAR_MIN, MAGIC_STAR_MAX);
                 this.sharkTimer = 3.0;
@@ -2739,9 +2740,24 @@
                 this.player.update(dt, this.input, this.platforms);
 
                 const advanceStage = (completedStage, nextStage, goalX, resetTimerFn) => {
+                    const stageSec = Math.floor(this.elapsedTime - this.stageStartTime);
+                    const stageBonus = stageSec < 100 ? (100 - stageSec) : 0;
+                    if (stageBonus > 0) {
+                        this.score += stageBonus;
+                        this.floatingTexts.push({
+                            text: `+${stageBonus} ⏱ Speed Bonus!`,
+                            x: goalX,
+                            y: 340,
+                            color: '#7b2cbf',
+                            life: 1.5
+                        });
+                    }
+                    this.stageStartTime = this.elapsedTime;
                     this.currentStage = nextStage;
-                    this.stageBannerText = `Stage ${completedStage} Completed!`;
-                    this.stageBannerTimer = 1.6;
+                    this.stageBannerText = stageBonus > 0
+                        ? `Stage ${completedStage} Completed! (+${stageBonus} speed pts)`
+                        : `Stage ${completedStage} Completed!`;
+                    this.stageBannerTimer = 1.9;
                     this.strawberries = [];
                     this.sharks = [];
                     this.eagles = [];
@@ -2764,8 +2780,7 @@
 
                 for (const pole of this.stagePoles) {
                     if (pole.stage === this.currentStage && !pole.triggered) {
-                        const passedPole = px >= pole.x;
-                        if (passedPole) {
+                        if (px >= pole.x) {
                             pole.triggered = true;
                             pole.transitionTimer = 0.85;
                             this.player.happyTimer = 1.0;
@@ -2798,14 +2813,15 @@
                     if (!this.victoryShown && (offScreenLeft || offScreenTop || this.victoryTimer >= 4.2)) {
                         this.victoryShown = true;
                         const timeTakenSec = Math.floor(this.elapsedTime);
-                        const bonusPoints = timeTakenSec < 120 ? (120 - timeTakenSec) : 0;
+                        const stageSec = Math.floor(this.elapsedTime - this.stageStartTime);
+                        const bonusPoints = stageSec < 100 ? (100 - stageSec) : 0;
                         const totalScore = this.score + bonusPoints;
                         if (!this.scoreRecorded) {
                             this.recordScore(this.playerName, totalScore);
                             this.scoreRecorded = true;
                         }
                         if (bonusPoints > 0) {
-                            this.finalScoreText.textContent = `${this.playerName} finished in ${timeTakenSec}s! Base: ${this.score} + Speed Bonus: +${bonusPoints} = ${totalScore} pts!`;
+                            this.finalScoreText.textContent = `${this.playerName} finished in ${timeTakenSec}s! Base: ${this.score} + Stage 6 Speed Bonus: +${bonusPoints} = ${totalScore} pts!`;
                         } else {
                             this.finalScoreText.textContent = `${this.playerName} finished in ${timeTakenSec}s with ${totalScore} pts!`;
                         }
