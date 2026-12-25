@@ -2812,7 +2812,7 @@
                             pole.triggered = true;
                             pole.flagProgress = 1;
                             const stageSec = Math.floor(this.elapsedTime - this.stageStartTime);
-                            const stageBonus = stageSec < 100 ? (100 - stageSec) : 0;
+                            const stageBonus = stageSec < 100 ? Math.floor((100 - stageSec) / 10) : 0;
                             if (stageBonus > 0) {
                                 this.score += stageBonus;
                                 this.floatingTexts.push({
@@ -2858,7 +2858,7 @@
                         this.victoryShown = true;
                         const timeTakenSec = Math.floor(this.elapsedTime);
                         const stageSec = Math.floor(this.elapsedTime - this.stageStartTime);
-                        const bonusPoints = stageSec < 100 ? (100 - stageSec) : 0;
+                        const bonusPoints = stageSec < 100 ? Math.floor((100 - stageSec) / 10) : 0;
                         const totalScore = this.score + bonusPoints;
                         if (!this.scoreRecorded) {
                             this.recordScore(this.playerName, totalScore);
