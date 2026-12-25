@@ -243,6 +243,12 @@
             background: #ffffff;
             box-shadow: 0 0 0 3px rgba(255, 143, 171, 0.45);
         }
+        .stage-option:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
         .leaderboard {
             width: min(380px, 90%);
             background: rgba(255, 255, 255, 0.16);
@@ -2317,6 +2323,9 @@
                 this.nameInput.addEventListener('keydown', (e) => {
                     if (e.key === 'Enter') this.startGame();
                 });
+                this.nameInput.addEventListener('input', () => {
+                    this.initStagePicker();
+                });
                 document.getElementById('restartBtn').addEventListener('click', () => this.reset());
                 document.getElementById('newPlayerBtn').addEventListener('click', () => this.openNewPlayer());
                 document.getElementById('resetScoresBtn').addEventListener('click', () => this.resetTopScores());
@@ -2471,41 +2480,50 @@
                         previewCtx.restore();
                     };
                     renderPreview();
-                    requestAnimationFrame(() => {
-                        renderPreview();
-                        requestAnimationFrame(renderPreview);
-                    });
-
                     btn.addEventListener('click', () => {
                         this.selectedSkin = opt.id;
-                        this.player.setSkin(opt.id);
                         picker.querySelectorAll('.rabbit-option').forEach((el) => el.classList.remove('selected'));
                         btn.classList.add('selected');
                     });
                     picker.appendChild(btn);
                 });
             }
+            isStageUnlockUser() {
+                const rawName = (this.nameInput && this.nameInput.value ? this.nameInput.value : '').trim();
+                return rawName === 'BBT';
+            }
             initStagePicker() {
                 const picker = document.getElementById('stagePicker');
                 if (!picker) return;
+                const canPickAnyStage = this.isStageUnlockUser();
+                if (!canPickAnyStage) {
+                    this.selectedStage = 1;
+                }
                 picker.innerHTML = '';
                 const stages = [1, 2, 3, 4, 5, 6];
                 stages.forEach((stageNum) => {
+                    const locked = stageNum > 1 && !canPickAnyStage;
                     const btn = document.createElement('button');
                     btn.type = 'button';
+                    btn.disabled = locked;
                     btn.className = 'stage-option' + (stageNum === this.selectedStage ? ' selected' : '');
-                    btn.textContent = `Stage ${stageNum}`;
-                    btn.addEventListener('click', () => {
-                        this.selectedStage = stageNum;
-                        picker.querySelectorAll('.stage-option').forEach((el) => el.classList.remove('selected'));
-                        btn.classList.add('selected');
-                    });
+                    btn.textContent = locked ? `🔒 Stage ${stageNum}` : `Stage ${stageNum}`;
+                    if (!locked) {
+                        btn.addEventListener('click', () => {
+                            this.selectedStage = stageNum;
+                            picker.querySelectorAll('.stage-option').forEach((el) => el.classList.remove('selected'));
+                            btn.classList.add('selected');
+                        });
+                    }
                     picker.appendChild(btn);
                 });
             }
             startGame() {
                 const rawName = (this.nameInput && this.nameInput.value ? this.nameInput.value : '').trim();
                 this.playerName = rawName || 'Bunny';
+                if (this.playerName !== 'BBT') {
+                    this.selectedStage = 1;
+                }
                 this.player.setSkin(this.selectedSkin);
                 this.audio.ensureContext();
                 this.audio.startBgm(this.selectedStage);
